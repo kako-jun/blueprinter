@@ -1,5 +1,5 @@
 /// Sumi (墨) theme implementation — ink bleed effect.
-use aquarelle::AquarelleBleedParams;
+use aquarelle::{AquarelleBleedParams, SpiralBleedParams};
 use rand::{Rng, RngCore};
 
 use crate::svg::theme::{is_closed_shape, rewrite_style, ThemeStyle};
@@ -30,6 +30,19 @@ impl ThemeStyle for SumiStyle {
             radius: 3.0,
             intensity: 0.3,
             halo: 0.0,
+        })
+    }
+    fn spiral_bleed_params(&self) -> Option<SpiralBleedParams> {
+        // Soft grayscale ink-wash spreading off the strokes. Ink is
+        // achromatic, so halo (edge saturation) stays low — there is no
+        // colour to pool. A touch of bloom keeps the wet core luminous; the
+        // bleed itself does the work. This is the "mid" default; the sample
+        // harness emits soft / mid / strong variants for blink selection.
+        Some(SpiralBleedParams {
+            bleed: 0.5,
+            bloom: 0.12,
+            halo: 0.0,
+            offset: 0.35,
         })
     }
     fn extra_replicas(&self, tag: &str) -> usize {

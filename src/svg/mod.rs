@@ -4,6 +4,7 @@ pub mod manga;
 pub mod marker;
 pub mod parser;
 pub mod primitive;
+pub mod spiral_bleed;
 pub mod sumi;
 pub mod text_to_path;
 pub mod theme;
