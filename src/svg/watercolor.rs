@@ -1,5 +1,5 @@
 /// Watercolor theme implementation — color bleed and mixing effect.
-use aquarelle::AquarelleBleedParams;
+use aquarelle::{AquarelleBleedParams, SpiralBleedParams};
 use rand::{Rng, RngCore};
 
 use crate::svg::theme::{rewrite_style, ThemeStyle};
@@ -34,6 +34,20 @@ impl ThemeStyle for WatercolorStyle {
             radius: 6.0,
             intensity: 0.5,
             halo: 0.4,
+        })
+    }
+    fn spiral_bleed_params(&self) -> Option<SpiralBleedParams> {
+        // Diffuse coloured pigment spread with saturated edge halos: a wider
+        // bleed than sumi, strong halo so the pastel pools and saturates at
+        // the wet rim (the signature watercolour "pigment pools at edges"
+        // look), and a little bloom to whiten the core like diluted paint.
+        // "strong" preset (kako-jun blink 選定); the sample harness still
+        // emits soft / mid / strong for comparison.
+        Some(SpiralBleedParams {
+            bleed: 0.9,
+            bloom: 0.3,
+            halo: 0.85,
+            offset: 0.5,
         })
     }
     fn extra_replicas(&self, tag: &str) -> usize {

@@ -86,7 +86,7 @@ blueprinter transform -i input.svg -o output.png --theme sumi --seed 42
 
 **Features:**
 - Grayscale color palette (black to light gray)
-- Raster bleed via the aquarelle compositor (`radius=3.0`, `intensity=0.3`, `halo=0.0`) applied after rasterization for a soft ink-wash spread
+- Raster **spiral bleed** via the aquarelle 0.3 compositor — a 48-tap golden-angle disk that spreads ink organically off the strokes after rasterization, then re-composites the original sharp strokes on top so lines and text stay crisp (にじみ, not defocus). The legacy 3-pass box blur is kept selectable as a fallback (see *Bleed pass selection* below)
 - Semi-transparent stroke opacity (0.6–1.0) for ink wash effect
 
 ### Watercolor Theme
@@ -99,8 +99,21 @@ blueprinter transform -i input.svg -o output.png --theme watercolor --seed 42
 
 **Features:**
 - Pastel color palette (#FFB3BA, #FFDFBA, #FFFFBA, #BAFFC9, #BAE1FF, #E0BBE4, #FFC7F5)
-- Raster bleed via the aquarelle compositor (`radius=6.0`, `intensity=0.5`, `halo=0.4`) for diffuse pigment spread and soft halo
+- Raster **spiral bleed** via the aquarelle 0.3 compositor for diffuse coloured pigment spread with a saturated edge halo (pigment pools at the wet rim) and a faint white-core bloom. The original sharp fills/strokes are re-composited on top at full pigment density. The legacy box blur is kept selectable as a fallback (see *Bleed pass selection* below)
 - Semi-transparent fills (0.5–0.9) for transparency effect
+
+#### Bleed pass selection (sumi / watercolor)
+
+The bleed pass that runs after rasterization is controlled by two environment
+variables (the spiral pass is the default for sumi and watercolor):
+
+- `BLUEPRINTER_BLEED=box` — force the legacy 3-pass box blur instead of the
+  spiral pass (fallback / comparison).
+- `BLUEPRINTER_SPIRAL=bleed,bloom,halo,offset` — override the spiral strength
+  with four `0.0..=1.0` floats (e.g. `BLUEPRINTER_SPIRAL=0.65,0.2,0.6,0.4`).
+  `bleed` = spread radius, `bloom` = white-core, `halo` = edge saturation,
+  `offset` = directional asymmetry. Useful for picking a strength variant
+  without rebuilding.
 
 ### Manga Theme
 
@@ -155,8 +168,8 @@ blueprinter transform -i input.svg -o output.png --theme chalk --seed 42
 - `render` command: Mermaid (`.mmd` / `.mermaid`) → mmdc → blueprinter pipeline. Supports the same theme / output-format / jitter / font flags as `transform`. Requires [mermaid-cli](https://github.com/mermaid-js/mermaid-cli): `npm install -g @mermaid-js/mermaid-cli`
 - `md` command: currently extracts every ` ```mermaid ` block from a Markdown file and writes them to an output directory as `<stem>-<n>.<ext>`. This command is intended to grow into the general pipeline for embedded visual blocks such as future `latex-render`.
 - Blueprint theme: complete with stroke/fill styling and background
-- **Sumi theme**: ink wash effect with grayscale colors and a raster bleed pass (aquarelle compositor)
-- **Watercolor theme**: pastel color palette with a diffuse raster bleed pass (aquarelle compositor)
+- **Sumi theme**: ink wash effect with grayscale colors and a raster spiral bleed pass (aquarelle 0.3 compositor; box blur selectable as fallback)
+- **Watercolor theme**: pastel color palette with a diffuse raster spiral bleed pass and saturated edge halo (aquarelle 0.3 compositor; box blur selectable as fallback)
 - **Chalk theme**: white chalk strokes on a chalkboard with dust/breakup filter
 - **Marker theme**: bold neon highlighter strokes on a dark navy background with halo
 - **Manga theme**: black ink lines on white paper with three screentone patterns for fills

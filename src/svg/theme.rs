@@ -1,4 +1,4 @@
-use aquarelle::AquarelleBleedParams;
+use aquarelle::{AquarelleBleedParams, SpiralBleedParams};
 use rand::RngCore;
 
 use crate::svg::transform::Theme;
@@ -62,10 +62,24 @@ pub trait ThemeStyle: Sync {
         None
     }
 
-    /// Aquarelle raster bleed pass parameters. `Some` = run
+    /// Aquarelle *box* raster bleed pass parameters. `Some` = run
     /// `render_aquarelle_bleed_pass` on the rasterized output; the SVG-level
     /// shape filter attribute is suppressed to avoid double-bleed.
+    ///
+    /// This is the legacy 3-pass box blur. The newer aquarelle 0.3 spiral
+    /// bleed ([`Self::spiral_bleed_params`]) is the default for sumi /
+    /// watercolor; the box path is kept selectable as a fallback (see
+    /// [`crate::svg::export`]).
     fn bleed_pass_params(&self) -> Option<AquarelleBleedParams> {
+        None
+    }
+
+    /// Aquarelle 0.3 *spiral* bleed pass parameters (golden-angle disk +
+    /// halo/bloom character). `Some` = the theme prefers the organic spiral
+    /// にじみ over the box blur. Returned params are the theme's default
+    /// strength; the sample-generation harness can override them per variant
+    /// via the `BLUEPRINTER_SPIRAL` env var (see [`crate::svg::export`]).
+    fn spiral_bleed_params(&self) -> Option<SpiralBleedParams> {
         None
     }
 

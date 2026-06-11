@@ -321,7 +321,9 @@ fn run_pipeline(svg: &str, input_label: &str, style: &StyleArgs, out: &OutputArg
         .format
         .as_deref()
         .unwrap_or_else(|| infer_format_from_path(&out.output));
-    let bleed_params = theme_style(theme_enum).bleed_pass_params();
+    let style_ref = theme_style(theme_enum);
+    let bleed_params = style_ref.bleed_pass_params();
+    let spiral_params = style_ref.spiral_bleed_params();
     // Seed forwarded to the aquarelle raster bleed pass; falls back to a
     // fixed value so omitting --seed still produces a deterministic bleed.
     let bleed_seed = style.seed.unwrap_or(DEFAULT_SEED);
@@ -333,6 +335,7 @@ fn run_pipeline(svg: &str, input_label: &str, style: &StyleArgs, out: &OutputArg
             out.scale,
             font_dir,
             bleed_params,
+            spiral_params,
             bleed_seed,
         )
         .and_then(|bytes| fs::write(&out.output, bytes).map_err(|e| e.to_string())),
@@ -342,6 +345,7 @@ fn run_pipeline(svg: &str, input_label: &str, style: &StyleArgs, out: &OutputArg
             out.scale,
             font_dir,
             bleed_params,
+            spiral_params,
             bleed_seed,
         )
         .and_then(|bytes| fs::write(&out.output, bytes).map_err(|e| e.to_string())),
