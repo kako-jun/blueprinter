@@ -78,7 +78,7 @@ pub trait ThemeStyle: Sync {
     /// halo/bloom character). `Some` = the theme prefers the organic spiral
     /// にじみ over the box blur. Returned params are the theme's default
     /// strength; the sample-generation harness can override them per variant
-    /// via the `BLUEPRINTER_SPIRAL_*` env vars (see [`crate::svg::export`]).
+    /// via the `BLUEPRINTER_SPIRAL` env var (see [`crate::svg::export`]).
     fn spiral_bleed_params(&self) -> Option<SpiralBleedParams> {
         None
     }

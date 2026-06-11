@@ -36,13 +36,13 @@ impl ThemeStyle for SumiStyle {
         // Soft grayscale ink-wash spreading off the strokes. Ink is
         // achromatic, so halo (edge saturation) stays low — there is no
         // colour to pool. A touch of bloom keeps the wet core luminous; the
-        // bleed itself does the work. This is the "mid" default; the sample
-        // harness emits soft / mid / strong variants for blink selection.
+        // bleed itself does the work. "strong" preset (kako-jun blink 選定);
+        // the sample harness still emits soft / mid / strong for comparison.
         Some(SpiralBleedParams {
-            bleed: 0.5,
-            bloom: 0.12,
+            bleed: 0.75,
+            bloom: 0.18,
             halo: 0.0,
-            offset: 0.35,
+            offset: 0.45,
         })
     }
     fn extra_replicas(&self, tag: &str) -> usize {

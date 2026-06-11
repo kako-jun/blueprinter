@@ -41,13 +41,13 @@ impl ThemeStyle for WatercolorStyle {
         // bleed than sumi, strong halo so the pastel pools and saturates at
         // the wet rim (the signature watercolour "pigment pools at edges"
         // look), and a little bloom to whiten the core like diluted paint.
-        // This is the "mid" default; the sample harness emits soft / mid /
-        // strong variants for blink selection.
+        // "strong" preset (kako-jun blink 選定); the sample harness still
+        // emits soft / mid / strong for comparison.
         Some(SpiralBleedParams {
-            bleed: 0.65,
-            bloom: 0.2,
-            halo: 0.6,
-            offset: 0.4,
+            bleed: 0.9,
+            bloom: 0.3,
+            halo: 0.85,
+            offset: 0.5,
         })
     }
     fn extra_replicas(&self, tag: &str) -> usize {

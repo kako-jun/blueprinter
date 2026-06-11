@@ -51,12 +51,25 @@ fn resolve_and_apply_bleed(
 /// separated). Returns `None` when the var is absent or malformed so the
 /// caller falls back to the theme default.
 fn parse_spiral_override() -> Option<SpiralBleedParams> {
-    let raw = std::env::var("BLUEPRINTER_SPIRAL").ok()?;
-    let mut it = raw.split(',').map(|s| s.trim().parse::<f32>());
-    let bleed = it.next()?.ok()?;
-    let bloom = it.next()?.ok()?;
-    let halo = it.next()?.ok()?;
-    let offset = it.next()?.ok()?;
+    parse_spiral_csv(&std::env::var("BLUEPRINTER_SPIRAL").ok()?)
+}
+
+/// Pure parse of a `bleed,bloom,halo,offset` CSV (exactly four *finite* f32).
+/// Returns `None` on any malformed input — wrong arity, unparseable, or
+/// non-finite (`nan` / `inf`) — so the caller falls back to the theme default
+/// instead of feeding `NaN` into the bleed pass. Split out from the env lookup
+/// so it is unit-testable without mutating process env.
+fn parse_spiral_csv(raw: &str) -> Option<SpiralBleedParams> {
+    let mut it = raw
+        .split(',')
+        .map(|s| s.trim().parse::<f32>().ok().filter(|v| v.is_finite()));
+    let bleed = it.next()??;
+    let bloom = it.next()??;
+    let halo = it.next()??;
+    let offset = it.next()??;
+    if it.next().is_some() {
+        return None; // reject a 5th+ field rather than silently ignoring it
+    }
     Some(SpiralBleedParams {
         bleed,
         bloom,
@@ -180,6 +193,24 @@ fn calculate_dimensions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_spiral_csv_accepts_four_finite_floats() {
+        let p = parse_spiral_csv("0.5, 0.1, 0.6, 0.4").expect("valid 4-tuple");
+        assert_eq!((p.bleed, p.bloom, p.halo, p.offset), (0.5, 0.1, 0.6, 0.4));
+    }
+
+    #[test]
+    fn parse_spiral_csv_rejects_malformed() {
+        // empty / wrong arity / unparseable / non-finite / extra field → None,
+        // so the caller falls back to the theme default instead of NaN garbage.
+        assert!(parse_spiral_csv("").is_none());
+        assert!(parse_spiral_csv("0.5,0.1").is_none()); // too few
+        assert!(parse_spiral_csv("a,b,c,d").is_none()); // unparseable
+        assert!(parse_spiral_csv("nan,0,0,0").is_none()); // non-finite
+        assert!(parse_spiral_csv("inf,0,0,0").is_none()); // non-finite
+        assert!(parse_spiral_csv("0.5,0.1,0.6,0.4,0.3").is_none()); // too many
+    }
 
     #[test]
     fn test_export_to_png_simple_svg() {

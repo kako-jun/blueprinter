@@ -60,8 +60,8 @@ const GRAIN_AMP: f32 = 0.08;
 /// Identical `(pixmap, params, seed)` produce byte-identical output.
 pub fn render_spiral_bleed_pass(pixmap: &mut Pixmap, params: SpiralBleedParams, seed: u64) {
     let bleed = params.bleed.clamp(0.0, 1.0);
-    if bleed <= 0.0 {
-        return; // にじみ無し = 素のラスタ
+    if bleed <= 0.0 || bleed.is_nan() {
+        return; // にじみ無し（0 / NaN）= 素のラスタ
     }
     let bloom = params.bloom.clamp(0.0, 1.0);
     let halo = params.halo.clamp(0.0, 1.0);
@@ -347,17 +347,18 @@ mod tests {
 
     #[test]
     fn ink_bleeds_into_neighboring_white() {
-        // A single black dot on white: after the bleed, pixels a few px away
-        // from the dot must darken (ink spread), while a far corner stays
-        // near-white.
+        // Left 2/3 black, right white. After the bleed, a white pixel just past
+        // the boundary must darken CLEARLY (ink spread), while the far-right edge
+        // stays near-white. A tiny dot barely spreads even at strong bleed (the
+        // disk averages mostly white), so use a large ink field to exercise the
+        // spread unambiguously and isolate it from paper grain.
         let mut p = white_pixmap(48, 48);
-        // small ink blob
-        for dy in -2i32..=2 {
-            for dx in -2i32..=2 {
-                set_px(&mut p, (24 + dx) as u32, (24 + dy) as u32, 0, 0, 0);
+        for y in 0..48u32 {
+            for x in 0..32u32 {
+                set_px(&mut p, x, y, 0, 0, 0);
             }
         }
-        let corner_before = px(&p, 2, 2);
+        let far_before = px(&p, 46, 24);
         render_spiral_bleed_pass(
             &mut p,
             SpiralBleedParams {
@@ -368,17 +369,19 @@ mod tests {
             },
             7,
         );
-        // A pixel ~5 px from the blob centre should have darkened from white.
-        let near = px(&p, 24, 30);
+        // Far-right edge is out of the disk's reach from the ink field → grain
+        // only; use it as the paper-grain floor.
+        let far = px(&p, 46, 24);
         assert!(
-            near[0] < 250,
-            "ink should bleed into nearby white, got {near:?}"
+            far[0] >= far_before[0].saturating_sub(40),
+            "far edge should stay near-white, got {far:?}"
         );
-        // Far corner should be essentially untouched (grain only).
-        let corner = px(&p, 2, 2);
+        // A white pixel ~4 px past the boundary must darken clearly below the
+        // grain floor (grain alone only shaves ~16 off white at bleed=0.8).
+        let near = px(&p, 35, 24);
         assert!(
-            corner[0] >= corner_before[0].saturating_sub(40),
-            "far corner should stay near-white, got {corner:?}"
+            (near[0] as i32) + 25 < far[0] as i32,
+            "ink should bleed past the boundary beyond grain: near {near:?} vs far {far:?}"
         );
     }
 
