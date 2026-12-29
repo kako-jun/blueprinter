@@ -1,6 +1,6 @@
 # blueprinter Overview
 
-Last updated: 2026-05-19
+Last updated: 2026-12-29
 
 ## What is blueprinter?
 
@@ -81,6 +81,27 @@ shapes also wobbles letter outlines — there is no separate text-grunge filter 
 per-character rotation layer anymore. Font resolution happens at flatten time:
 `--font-dir` adds extra TTF/OTF families to the fontdb, on top of the host's
 system fonts.
+
+#### Jitter parameters (#22)
+
+The three `JitterConfig` knobs are exposed on `transform` (and, via the
+shared style arguments, on `render` and `md`). Each flag is optional and
+falls back to the default in the table, so omitting all of them preserves
+the pre-#22 behaviour exactly; passing a default explicitly is equivalent
+to omitting it (verified by the end-to-end CLI tests in
+`tests/cli_jitter.rs`).
+
+| Flag | `JitterConfig` field | Default | Effect |
+|---|---|---|---|
+| `--jitter-amplitude` | `amplitude` | `2.0` | Maximum coordinate offset in SVG units. Higher = rougher wobble, lower = subtler; `0` disables geometry wobble. |
+| `--jitter-frequency` | `frequency` | `5.0` | Subdivision density of strokes before wobble. Higher = wobble varies more often along a stroke; `1` keeps only line endpoints. |
+| `--jitter-stroke-width-var` | `stroke_width_var` | `0.2` | Stroke-width variation as a fraction of each shape's own stroke width. Higher = less uniform thickness; `0` disables the variation. |
+
+Determinism is per knob as well as per seed: for a fixed input SVG, the
+same `--seed` plus the same three values reproduce the same output, and
+changing any single value changes the output in the direction described
+above. That is what makes *subtle vs rough* comparisons meaningful from
+the command line.
 
 ### No Editor
 

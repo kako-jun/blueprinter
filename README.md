@@ -58,14 +58,47 @@ blueprinter transform -i input.svg -o debug.svg --format svg --seed 42
 > raster-only effects (watercolor bleed, text-to-path, etc.) that cannot be
 > faithfully represented in SVG.
 
-`--jitter-amplitude` controls how far coordinates can wobble, `--jitter-frequency`
-controls how densely strokes are subdivided before wobble is applied, and
-`--jitter-stroke-width-var` controls relative stroke-thickness variation. Omitting
-them preserves today's defaults. Text in the input SVG is flattened to glyph
+Text in the input SVG is flattened to glyph
 outline paths via `usvg` before transformation (#4), so the same coordinate
 jitter that wobbles strokes and shapes also wobbles letter outlines — there is
 no longer a separate text-grunge filter or per-character rotation. To pin a
 specific face, pass `--font-dir <path>` (see the **Fonts** section below).
+
+## Jitter controls
+
+`transform` (and the shared style flags on `render` and `md`) expose the
+three knobs of the internal `JitterConfig`, so you can explore *subtle vs
+rough* without rebuilding. All three are optional: omitting them is exactly
+equivalent to passing the defaults below, i.e. the behaviour from before
+these flags existed.
+
+| Flag | Default | What it controls |
+|---|---|---|
+| `--jitter-amplitude <f64>` | `2.0` | Maximum coordinate offset, in SVG units, applied to jittered geometry. Larger values make lines wobblier and rougher; smaller values make the effect subtler. `0` disables geometry wobble. |
+| `--jitter-frequency <f64>` | `5.0` | How densely strokes are subdivided before wobble is applied. Larger values insert more intermediate points, so the wobble varies more often along a stroke; `1` keeps only the endpoints of a line. |
+| `--jitter-stroke-width-var <f64>` | `0.2` | Per-shape stroke-width variation, as a fraction of the shape's own stroke width (e.g. `0.2` varies a 2-unit stroke by up to ±0.4 units). Larger values make stroke thickness less uniform; `0` disables stroke-width variation. |
+
+Combine them with `--seed <u64>` to make a tuned variant reproducible:
+the same input SVG plus the same seed and the same jitter values always
+produce the same output.
+
+```bash
+# Subtle: slight wobble, gentle subdivision, almost uniform strokes
+blueprinter transform -i input.svg -o subtle.png \
+  --seed 42 --jitter-amplitude 0.5 --jitter-frequency 2 --jitter-stroke-width-var 0.05
+
+# Default (same as omitting all three jitter flags)
+blueprinter transform -i input.svg -o default.png \
+  --seed 42 --jitter-amplitude 2.0 --jitter-frequency 5 --jitter-stroke-width-var 0.2
+
+# Rough: strong wobble, dense subdivision, uneven strokes
+blueprinter transform -i input.svg -o rough.png \
+  --seed 42 --jitter-amplitude 4 --jitter-frequency 9 --jitter-stroke-width-var 0.6
+
+# Keep geometry wobble low but stroke-width variation high
+blueprinter transform -i input.svg -o uneven-ink.png \
+  --seed 42 --jitter-amplitude 0.5 --jitter-stroke-width-var 0.6
+```
 
 ## Themes
 
