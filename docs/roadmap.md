@@ -1,6 +1,6 @@
 # blueprinter ロードマップ
 
-最終更新: 2026-05-19
+最終更新: 2026-12-29
 
 ## 完了済み
 
@@ -39,6 +39,17 @@
 - [x] 線の太さ揺れ
 - [x] transform CLI から SVG 入力 → SVG 出力まで接続
 - [x] `--seed` による transform 出力の再現性
+
+### Phase 2.5: CLI への jitter 調整フラグ公開（#22）
+
+- [x] `JitterConfig` のノブを `transform` のフラグとして公開（共有の StyleArgs 経由で `render` / `md` でも利用可）
+  - `--jitter-amplitude`（既定 `2.0`）: 座標の最大ずれ量（SVG 単位）。大きいほど粗く、小さいほど控えめ。`0` で形状の揺れなし
+  - `--jitter-frequency`（既定 `5.0`）: 揺らす前の線の分割密度。大きいほど線に沿って揺れが細かく変わる。`1` で線は端点のみ
+  - `--jitter-stroke-width-var`（既定 `0.2`）: 形状ごとの線幅に対する相対的な線幅変動。大きいほど太さが不均一に。`0` で変動なし
+- [x] フラグ省略時は既定値どおりで従来と等価（明示指定との一致を CLI 統合テストで担保）
+- [x] `--seed` 維持。seed + 全フラグが同じなら出力はバイト単位で再現可能
+- [x] README / docs/overview に各パラメータの説明・既定値・subtle / rough の例を記載
+- [x] CLI 統合テスト（`tests/cli_jitter.rs`）: 各フラグが単独で出力に効くこと、frequency で分割数が増えること、amplitude / stroke-width-var の `0` が揺れ・変動を止めること
 
 ## 残タスク
 

@@ -42,16 +42,32 @@ struct StyleArgs {
     #[arg(long)]
     font_family: Option<String>,
 
-    /// Maximum coordinate offset applied to jittered geometry
-    #[arg(long)]
+    /// Maximum coordinate offset (in SVG units) applied to jittered
+    /// geometry. Larger values make lines wobblier /
+    /// rougher; smaller values make the effect subtler; 0 disables
+    /// geometry wobble. Omitting this flag keeps the default behaviour.
+    #[arg(long, default_value = "2.0")]
     jitter_amplitude: Option<f64>,
 
-    /// Segment density used to subdivide jittered strokes
-    #[arg(long)]
+    /// Segment density used to subdivide rect, line and polyline
+    /// strokes before wobble is applied. Larger values insert more
+    /// intermediate points, so the wobble varies more often along a
+    /// stroke; 1 keeps only the endpoints of lines. Values are
+    /// clamped to at least 1 and rounded up, so 5.5 uses 6 segments
+    /// and 0 uses 1. This does not affect path primitives (including
+    /// circle, ellipse and polygon shapes and text glyph outlines,
+    /// which are handled as paths), so changing it does not change
+    /// output for path-only input. Omitting this flag keeps the
+    /// default.
+    #[arg(long, default_value = "5.0")]
     jitter_frequency: Option<f64>,
 
-    /// Relative stroke-width variation applied per shape
-    #[arg(long)]
+    /// Relative stroke-width variation applied per shape, as a
+    /// fraction of the shape's own stroke width.
+    /// For example 0.2 varies a 2-unit stroke by up to ±0.4 units;
+    /// 0 disables stroke-width variation. Larger values make stroke
+    /// thickness less uniform. Omitting this flag keeps the default.
+    #[arg(long, default_value = "0.2")]
     jitter_stroke_width_var: Option<f64>,
 
     /// Extra font directory loaded into the rasterizer's fontdb (for raster
@@ -485,6 +501,77 @@ mod tests {
                 amplitude: 3.5,
                 frequency: 7.0,
                 stroke_width_var: 0.4,
+            }
+        );
+    }
+
+    #[test]
+    fn transform_cli_partial_jitter_flags_keep_other_defaults() {
+        // #22: specifying only one knob must not disturb the others —
+        // each omitted flag falls back to its JitterConfig::default()
+        // value, so a partial override stays comparable to a default run.
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "transform",
+            "-i",
+            "in.svg",
+            "-o",
+            "out.svg",
+            "--jitter-amplitude",
+            "0.5",
+        ])
+        .unwrap();
+        let (style, _) = assert_transform_command(cli);
+        let defaults = JitterConfig::default();
+        assert_eq!(
+            jitter_config_from_flags(
+                style.jitter_amplitude,
+                style.jitter_frequency,
+                style.jitter_stroke_width_var
+            ),
+            JitterConfig {
+                amplitude: 0.5,
+                frequency: defaults.frequency,
+                stroke_width_var: defaults.stroke_width_var,
+            }
+        );
+    }
+
+    #[test]
+    fn md_cli_accepts_jitter_flags_via_shared_style_args() {
+        // StyleArgs is shared, so `md` (like `render`) accepts the same
+        // jitter knobs as `transform`; pin that the values parse through.
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "md",
+            "-i",
+            "in.md",
+            "-o",
+            "out_dir",
+            "--seed",
+            "42",
+            "--jitter-amplitude",
+            "4",
+            "--jitter-frequency",
+            "9",
+            "--jitter-stroke-width-var",
+            "0.6",
+        ])
+        .unwrap();
+        let Commands::Md { style, .. } = cli.command else {
+            panic!("expected md command");
+        };
+        assert_eq!(style.seed, Some(42));
+        assert_eq!(
+            jitter_config_from_flags(
+                style.jitter_amplitude,
+                style.jitter_frequency,
+                style.jitter_stroke_width_var
+            ),
+            JitterConfig {
+                amplitude: 4.0,
+                frequency: 9.0,
+                stroke_width_var: 0.6,
             }
         );
     }

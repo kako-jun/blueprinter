@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+- CLI jitter 調整の明示化（#22）: `--jitter-amplitude`（既定 `2.0`）/ `--jitter-frequency`（既定 `5.0`）/ `--jitter-stroke-width-var`（既定 `0.2`）の各パラメータの意味・既定値・効果を `--help` / README / docs に記載し、subtle / default / rough の使用例を追加。フラグ省略時は従来と等価
+- `tests/cli_jitter.rs`: 実際のバイナリ経由で、省略時と既定値明示時の一致、seeded runs の再現性、各フラグが単独で出力に決定的に効くことを検証する統合テスト
+
 ## [0.2.0] - 2026-05-19
 
 ### Added
