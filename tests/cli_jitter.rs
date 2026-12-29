@@ -183,11 +183,30 @@ fn cli_help_lists_jitter_flags_and_seed() {
         );
     }
     // The documented defaults are part of the help text, so users can
-    // reproduce the omitted-flag behaviour explicitly.
-    for default in ["2.0", "5.0", "0.2"] {
+    // reproduce the omitted-flag behaviour explicitly. Check each
+    // default inside its own flag's help section, not just anywhere in
+    // the full text: e.g. "0.2" also appears in the stroke-width-var
+    // example prose, so a whole-text search would still pass if that
+    // flag's own `[default: 0.2]` line disappeared.
+    for (flag, default) in [
+        ("--jitter-amplitude", "2.0"),
+        ("--jitter-frequency", "5.0"),
+        ("--jitter-stroke-width-var", "0.2"),
+    ] {
+        let start = help
+            .find(flag)
+            .unwrap_or_else(|| panic!("transform --help is missing {flag}:\n{help}"));
+        let rest = &help[start + flag.len()..];
+        // A help section ends where the next option section begins.
+        let end = ["\n      --", "\n  -"]
+            .iter()
+            .filter_map(|marker| rest.find(marker))
+            .min()
+            .unwrap_or(rest.len());
+        let section = &rest[..end];
         assert!(
-            help.contains(default),
-            "transform --help should mention default {default}:\n{help}"
+            section.contains(&format!("[default: {default}]")),
+            "transform --help should show [default: {default}] for {flag}, section was:\n{section}"
         );
     }
 }

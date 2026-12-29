@@ -94,14 +94,17 @@ to omitting it (verified by the end-to-end CLI tests in
 | Flag | `JitterConfig` field | Default | Effect |
 |---|---|---|---|
 | `--jitter-amplitude` | `amplitude` | `2.0` | Maximum coordinate offset in SVG units. Higher = rougher wobble, lower = subtler; `0` disables geometry wobble. |
-| `--jitter-frequency` | `frequency` | `5.0` | Subdivision density of strokes before wobble. Higher = wobble varies more often along a stroke; `1` keeps only line endpoints. |
+| `--jitter-frequency` | `frequency` | `5.0` | Subdivision density of `rect` / `line` / `polyline` strokes before wobble. Higher = wobble varies more often along a stroke; `1` keeps only line endpoints. Values are clamped to at least `1` and rounded up (`max(1.0).ceil()`), so `5.5` uses 6 segments and `0` uses `1`. Only subdivided shapes are affected; `path` primitives (including `circle`, `ellipse` and `polygon` shapes and text glyph outlines, which are handled as paths) do not use this value, so changing it does not change the output for path-only input. |
 | `--jitter-stroke-width-var` | `stroke_width_var` | `0.2` | Stroke-width variation as a fraction of each shape's own stroke width. Higher = less uniform thickness; `0` disables the variation. |
 
 Determinism is per knob as well as per seed: for a fixed input SVG, the
 same `--seed` plus the same three values reproduce the same output, and
-changing any single value changes the output in the direction described
-above. That is what makes *subtle vs rough* comparisons meaningful from
-the command line.
+changing a single value changes the output in the direction described
+above for the shapes that value affects. The one exception is
+`--jitter-frequency`: it only affects subdivided shapes (`rect` /
+`line` / `polyline`), so for input consisting only of `path` primitives
+it does not change the output. That is what makes *subtle vs rough*
+comparisons meaningful from the command line.
 
 ### No Editor
 

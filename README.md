@@ -75,7 +75,7 @@ these flags existed.
 | Flag | Default | What it controls |
 |---|---|---|
 | `--jitter-amplitude <f64>` | `2.0` | Maximum coordinate offset, in SVG units, applied to jittered geometry. Larger values make lines wobblier and rougher; smaller values make the effect subtler. `0` disables geometry wobble. |
-| `--jitter-frequency <f64>` | `5.0` | How densely strokes are subdivided before wobble is applied. Larger values insert more intermediate points, so the wobble varies more often along a stroke; `1` keeps only the endpoints of a line. |
+| `--jitter-frequency <f64>` | `5.0` | How densely `rect`, `line` and `polyline` strokes are subdivided before wobble is applied. Larger values insert more intermediate points, so the wobble varies more often along a stroke; `1` keeps only the endpoints of a line. Values are clamped to at least `1` and rounded up (`max(1.0).ceil()`), so `5.5` uses 6 segments and `0` uses `1`. This only affects shapes that are subdivided (`rect` / `line` / `polyline`); it does not affect `path` primitives (including `circle`, `ellipse` and `polygon` shapes and text glyph outlines, which are handled as paths), so changing it does not change the output for path-only input. |
 | `--jitter-stroke-width-var <f64>` | `0.2` | Per-shape stroke-width variation, as a fraction of the shape's own stroke width (e.g. `0.2` varies a 2-unit stroke by up to ±0.4 units). Larger values make stroke thickness less uniform; `0` disables stroke-width variation. |
 
 Combine them with `--seed <u64>` to make a tuned variant reproducible:

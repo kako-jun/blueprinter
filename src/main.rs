@@ -43,26 +43,31 @@ struct StyleArgs {
     font_family: Option<String>,
 
     /// Maximum coordinate offset (in SVG units) applied to jittered
-    /// geometry [default: 2.0]. Larger values make lines wobblier /
+    /// geometry. Larger values make lines wobblier /
     /// rougher; smaller values make the effect subtler; 0 disables
     /// geometry wobble. Omitting this flag keeps the default behaviour.
-    #[arg(long)]
+    #[arg(long, default_value = "2.0")]
     jitter_amplitude: Option<f64>,
 
-    /// Segment density used to subdivide strokes before wobble is
-    /// applied [default: 5.0]. Larger values insert more intermediate
-    /// points, so the wobble varies more often along a stroke; 1 keeps
-    /// only the endpoints of lines. Omitting this flag keeps the
+    /// Segment density used to subdivide rect, line and polyline
+    /// strokes before wobble is applied. Larger values insert more
+    /// intermediate points, so the wobble varies more often along a
+    /// stroke; 1 keeps only the endpoints of lines. Values are
+    /// clamped to at least 1 and rounded up, so 5.5 uses 6 segments
+    /// and 0 uses 1. This does not affect path primitives (including
+    /// circle, ellipse and polygon shapes and text glyph outlines,
+    /// which are handled as paths), so changing it does not change
+    /// output for path-only input. Omitting this flag keeps the
     /// default.
-    #[arg(long)]
+    #[arg(long, default_value = "5.0")]
     jitter_frequency: Option<f64>,
 
     /// Relative stroke-width variation applied per shape, as a
-    /// fraction of the shape's own stroke width [default: 0.2].
+    /// fraction of the shape's own stroke width.
     /// For example 0.2 varies a 2-unit stroke by up to ±0.4 units;
     /// 0 disables stroke-width variation. Larger values make stroke
     /// thickness less uniform. Omitting this flag keeps the default.
-    #[arg(long)]
+    #[arg(long, default_value = "0.2")]
     jitter_stroke_width_var: Option<f64>,
 
     /// Extra font directory loaded into the rasterizer's fontdb (for raster
