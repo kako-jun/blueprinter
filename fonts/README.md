@@ -19,6 +19,7 @@ If you do want to bundle fonts:
 
 2. Recommended faces by theme (each ~30–200 KB):
    - General handwriting: **Caveat**, **Patrick Hand**, **Architects Daughter**
+   - Chalkboard lettering (chalk theme's default stack): **Caveat**, **Patrick Hand** — the theme already asks for these by name, so dropping them here and passing `--font-dir fonts/` makes chalk output reproducible
    - Technical hand-drawn: **Excalifont** (the font Excalidraw ships), **Virgil**
    - Bold marker: **Permanent Marker**
    - Brush ink (for `sumi`): **Zen Brush 2** style fonts are usually proprietary;

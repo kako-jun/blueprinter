@@ -6,7 +6,7 @@ use roxmltree::{Document, Node};
 
 use crate::jitter::{jitter_primitive_path_with_seed, JitterConfig, JitteredPath};
 use crate::svg::primitive::Primitive;
-use crate::svg::text_to_path::flatten_text_to_paths;
+use crate::svg::text_to_path::{apply_font_family, flatten_text_to_paths};
 use crate::svg::theme::{path_is_closed, theme_style};
 
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
@@ -63,6 +63,21 @@ pub fn transform_svg(
 ) -> Result<String, TransformError> {
     // text → glyph path 展開を最初に通す。後段の roxmltree pipeline は
     // <text>/<tspan> が来ない前提で動く（path jitter が glyph path に直接掛かる）。
+    // フォント解決は展開時に usvg の fontdb が行うため、テーマ固有フォント
+    // （chalk の手書きスタック等）と --font-family 上書きは、展開前に
+    // <text> の font-family 属性へ反映しておく。上書きが最優先。
+    let effective_font_family = options
+        .font_family_override
+        .as_deref()
+        .or_else(|| theme_style(options.theme).font_family());
+    let prepared;
+    let input = match effective_font_family {
+        Some(family) => {
+            prepared = apply_font_family(input, family);
+            &prepared
+        }
+        None => input,
+    };
     let flattened =
         flatten_text_to_paths(input, font_dir).map_err(TransformError::TextFlattenError)?;
     let doc =
@@ -856,6 +871,31 @@ fn test_chalk_theme_filter_id() {
     let result = transform_svg(svg, &config, &options, None).unwrap();
     assert!(result.contains(r##"filter="url(#chalk-dust)""##));
     assert!(result.contains(r#"id="chalk-dust""#));
+}
+
+#[test]
+fn test_chalk_theme_text_is_flattened_with_theme_font() {
+    // The chalk font stack is applied to <text> before glyph flattening, so
+    // the pipeline still ends with glyph paths (no <text> left) on the
+    // blackboard background, and does not error on hosts without any of the
+    // handwriting faces installed (fontdb falls back through the stack).
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">
+          <text x="20" y="50" font-size="24">Chalk</text>
+        </svg>"#;
+
+    let config = JitterConfig::default();
+    let options = TransformOptions {
+        seed: Some(42),
+        font_family_override: None,
+        theme: Theme::Chalk,
+    };
+
+    let result = transform_svg(svg, &config, &options, None).unwrap();
+    assert!(
+        !result.contains("<text"),
+        "text should be flattened to paths"
+    );
+    assert!(result.contains(r##"fill="#1f2a25""##));
 }
 
 #[test]

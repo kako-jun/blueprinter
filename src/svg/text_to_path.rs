@@ -51,6 +51,99 @@ pub fn flatten_text_to_paths(svg: &str, font_dir: Option<&Path>) -> Result<Strin
     Ok(tree.to_string(&usvg::WriteOptions::default()))
 }
 
+/// `<text>` 要素の font-family を `family` に書き換えた SVG 文字列を返す。
+///
+/// glyph path 展開（usvg）は `<text>` の font-family 属性を見てフォントを
+/// 解決するため、テーマ固有フォントや `--font-family` 上書きは展開前に
+/// 属性へ反映しなければならない。この関数は `<text>` の開始タグだけを
+/// 対象にし、既存の font-family 属性（または style 内の font-family
+/// 宣言）があればその値を、無ければ属性を追加する。`<tspan>` は親の
+/// `<text>` から font-family を継承するので対象外。
+pub fn apply_font_family(svg: &str, family: &str) -> String {
+    let bytes = svg.as_bytes();
+    let needle = b"<text";
+    let mut out = String::with_capacity(svg.len());
+    let mut cursor = 0;
+    let mut i = 0;
+    while i + needle.len() < bytes.len() {
+        if &bytes[i..i + needle.len()] == needle {
+            let next = bytes[i + needle.len()];
+            if next == b' '
+                || next == b'>'
+                || next == b'\t'
+                || next == b'\n'
+                || next == b'\r'
+                || next == b'/'
+            {
+                // Find the end of this start tag, respecting quoted values.
+                let mut j = i + needle.len();
+                let mut quote: Option<u8> = None;
+                while j < bytes.len() {
+                    match quote {
+                        Some(q) if bytes[j] == q => quote = None,
+                        Some(_) => {}
+                        None if bytes[j] == b'"' || bytes[j] == b'\'' => quote = Some(bytes[j]),
+                        None if bytes[j] == b'>' => break,
+                        None => {}
+                    }
+                    j += 1;
+                }
+                let tag_end = (j + 1).min(bytes.len());
+                out.push_str(&svg[cursor..i]);
+                out.push_str(&rewrite_text_tag(&svg[i..tag_end], family));
+                cursor = tag_end;
+                i = tag_end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out.push_str(&svg[cursor..]);
+    out
+}
+
+fn rewrite_text_tag(tag: &str, family: &str) -> String {
+    // Attribute form: font-family="..." or font-family='...'
+    if let Some(pos) = find_attr_value_span(tag, "font-family") {
+        let (start, end) = pos;
+        return format!("{}{}{}", &tag[..start], family, &tag[end..]);
+    }
+    // Style declaration form: font-family:value inside a style attribute.
+    if let Some(idx) = tag.find("font-family") {
+        let after = &tag[idx + "font-family".len()..];
+        if let Some(colon) = after.find(':') {
+            let value_start = idx + "font-family".len() + colon + 1;
+            let rest = &tag[value_start..];
+            let value_len = rest.find([';', '"', '\'']).unwrap_or(rest.len());
+            let value_end = value_start + value_len;
+            return format!("{}{}{}", &tag[..value_start], family, &tag[value_end..]);
+        }
+    }
+    // No font-family anywhere: insert one right after `<text`.
+    format!("<text font-family=\"{family}\"{}", &tag["<text".len()..])
+}
+
+/// Locates the value span (excluding quotes) of `name="..."` / `name='...'`
+/// inside a single start tag. Returns byte offsets into `tag`.
+fn find_attr_value_span(tag: &str, name: &str) -> Option<(usize, usize)> {
+    let mut search_from = 0;
+    while let Some(rel) = tag[search_from..].find(name) {
+        let idx = search_from + rel;
+        let after = tag[idx + name.len()..].trim_start();
+        if let Some(after_eq) = after.strip_prefix('=') {
+            let after_eq = after_eq.trim_start();
+            if let Some(quote) = after_eq.chars().next().filter(|c| *c == '"' || *c == '\'') {
+                let value_start = tag.len() - after_eq.len() + 1;
+                if let Some(end_rel) = after_eq[1..].find(quote) {
+                    return Some((value_start, value_start + end_rel));
+                }
+            }
+        }
+        search_from = idx + name.len();
+    }
+    None
+}
+
 /// `<text` で始まる開始タグが含まれるかを判定する。
 ///
 /// XML コメント・CDATA 内の `<text` も誤検出しうるが、その場合は usvg を
@@ -83,6 +176,36 @@ fn contains_text_element(svg: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apply_font_family_inserts_attribute_when_missing() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="20">Hi</text></svg>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert!(out.contains(r#"<text font-family="'Caveat', cursive" x="10""#));
+    }
+
+    #[test]
+    fn apply_font_family_replaces_existing_attribute() {
+        let svg = r#"<text font-family="serif" x="10">Hi</text>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert!(out.contains(r#"font-family="'Caveat', cursive""#));
+        assert!(!out.contains("serif"));
+    }
+
+    #[test]
+    fn apply_font_family_replaces_style_declaration() {
+        let svg = r#"<text style="font-family: serif; fill: red">Hi</text>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert!(out.contains("font-family:'Caveat', cursive; fill: red"));
+    }
+
+    #[test]
+    fn apply_font_family_leaves_other_elements_untouched() {
+        let svg =
+            r#"<svg><rect font-family="serif" width="10"/><textPath font-family="serif"/></svg>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert_eq!(out, svg);
+    }
 
     #[test]
     fn flatten_text_to_paths_removes_text_element() {

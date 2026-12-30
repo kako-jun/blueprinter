@@ -35,10 +35,11 @@ struct StyleArgs {
 
     /// Override SVG text font-family while preserving layout.
     ///
-    /// Note: with #4 glyph-path flattening, this flag is currently a no-op at
-    /// the SVG attribute level — text is resolved by usvg's fontdb (see
-    /// `--font-dir` / system fonts) before styling runs. Retained for API
-    /// stability and may be re-enabled by a future text styling pass.
+    /// The value is written onto every `<text>` element's font-family
+    /// attribute before #4 glyph-path flattening resolves glyphs through
+    /// usvg's fontdb (see `--font-dir` / system fonts), so the face must be
+    /// resolvable on the host. When omitted, themes with a characteristic
+    /// lettering style (chalk) apply their own default stack instead.
     #[arg(long)]
     font_family: Option<String>,
 

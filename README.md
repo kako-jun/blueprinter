@@ -188,9 +188,10 @@ blueprinter transform -i input.svg -o output.png --theme chalk --seed 42
 **Features:**
 - Chalkboard background (#1f2a25) inserted automatically
 - White-dominated palette with pale yellow / pink / blue / green chalk accents
-- `chalk-dust` filter combining `feTurbulence` + `feDisplacementMap` + light Gaussian blur for a powdery, broken-line look
+- `chalk-dust` filter combining `feTurbulence` + `feDisplacementMap` + light Gaussian blur for a powdery, broken-line look; the displacement frays line ends, and a faint offset replica of each stroke scatters the chalk dust further
 - Semi-transparent stroke opacity (0.7–0.95) per stroke for uneven pressure
 - Closed shapes get `fill="none"` — chalk is treated as a line medium
+- Chalk-style lettering: text is set in a handwriting font stack (`'Caveat', 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive`) before glyph flattening. No font is bundled, so the first face your host (or `--font-dir`) provides wins; `--font-family` overrides the stack
 
 ## Current Status
 
