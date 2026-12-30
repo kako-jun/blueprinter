@@ -108,11 +108,6 @@
 
 ### 機能の暫定状態
 
-- **`--font-family` フラグが no-op (#4 glyph path 化以降)**
-  - API は破壊変更回避のため残置
-  - glyph path 化後は font 属性が SVG に存在しないため当たらない
-  - 再有効化検討: #35
-
 - **usvg canonicalize の副作用**
   - `<text>` を含む SVG では rect / circle / ellipse / polygon が path に化け、色名が hex 化される（`red` → `#ff0000`）
   - `is_closed_shape("path")` で fill 処理が走らない問題は `path_is_closed(d)` の Z/z 検出で補強済

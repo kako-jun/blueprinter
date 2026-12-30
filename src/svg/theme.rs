@@ -246,7 +246,21 @@ mod tests {
 
     #[test]
     fn other_themes_have_no_font_family() {
-        assert_eq!(theme_style(Theme::None).font_family(), None);
-        assert_eq!(theme_style(Theme::Blueprint).font_family(), None);
+        // Chalk is the only theme overriding font_family(); every other
+        // theme must stay None so no font stack is forced on its text.
+        for theme in [
+            Theme::None,
+            Theme::Blueprint,
+            Theme::Sumi,
+            Theme::Watercolor,
+            Theme::Marker,
+            Theme::Manga,
+        ] {
+            assert_eq!(
+                theme_style(theme).font_family(),
+                None,
+                "{theme:?} must not define a font family"
+            );
+        }
     }
 }

@@ -880,7 +880,7 @@ fn test_chalk_theme_text_is_flattened_with_theme_font() {
     // blackboard background, and does not error on hosts without any of the
     // handwriting faces installed (fontdb falls back through the stack).
     let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">
-          <text x="20" y="50" font-size="24">Chalk</text>
+          <text x="20" y="50" font-size="24" font-family="DejaVu Serif">Chalk</text>
         </svg>"#;
 
     let config = JitterConfig::default();
@@ -896,6 +896,37 @@ fn test_chalk_theme_text_is_flattened_with_theme_font() {
         "text should be flattened to paths"
     );
     assert!(result.contains(r##"fill="#1f2a25""##));
+
+    // Font effect, not just flattening: the input deliberately names a
+    // resolvable serif face. With the same theme/seed/config, an explicit
+    // override of that same serif face must produce a *different* result
+    // from the theme run — the only difference between the two runs is
+    // the effective family (theme chalk stack vs. DejaVu Serif). If the
+    // theme stack were never applied, both runs would resolve the
+    // input's DejaVu Serif and the outputs would be identical, so this
+    // assertion fails. (On hosts with a handwriting face the glyphs
+    // differ by face; on hosts without one the theme run's glyphs fall
+    // through the stack while the override run's serif glyphs render —
+    // either way the outputs differ.)
+    let override_result = transform_svg(
+        svg,
+        &config,
+        &TransformOptions {
+            seed: Some(42),
+            font_family_override: Some("DejaVu Serif".to_string()),
+            theme: Theme::Chalk,
+        },
+        None,
+    )
+    .unwrap();
+    assert!(
+        override_result.contains("<path"),
+        "serif override should render glyph paths: {override_result}"
+    );
+    assert_ne!(
+        result, override_result,
+        "chalk theme font stack must change glyph resolution vs. the input's own family"
+    );
 }
 
 #[test]
