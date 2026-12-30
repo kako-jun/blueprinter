@@ -247,11 +247,11 @@ fn transform_svg_does_not_jitter_defs_content() {
     assert!(!transformed.contains(r#"<path d="M0 0 L5 5" />"#));
 }
 
-// #4: font_family_override は廃止（usvg が SVG をパースする時点でフォントが
-// 確定し、text は glyph path に展開される）。CLI フラグは残しているが、
-// transform_svg レイヤでの font-family 書き換えロジックは存在しないので
-// 対応するテストは削除した。フォント差し替えは `--font-dir` 経由で行う。
-// 同様に「text 要素を tspan に分割して位置/回転/不透明度をジッターする」旧仕様は
+// #4 以降 text は glyph path に展開される。font_family_override は
+// 展開前に <text> の font-family へ書き込まれて実際に効く（テーマ既定
+// フォントより優先）— その効果のテストは本ファイル末尾の
+// test_transform_svg_font_family_override_changes_glyph_output を参照。
+// 「text 要素を tspan に分割して位置/回転/不透明度をジッターする」旧仕様は
 // glyph path jitter に置き換わったため、tspan ベースのレイアウト保持テストも削除した。
 
 #[test]
@@ -505,24 +505,60 @@ fn test_transform_svg_returns_xml_parse_error_for_broken_svg_without_text() {
     }
 }
 
-/// 観点: docs follow-through。
-/// `font_family_override` は #4 glyph-path flatten 以降は transform 層では
-/// 使われない（フォント差し替えは `--font-dir` 経由）。指定しても出力に
-/// 反映されないことを担保する。
+/// 観点: font_family_override の実効性（旧 no-op 前提テストの置き換え）。
+/// override は glyph path 展開前に `<text>` の font-family へ書き込まれ、
+/// 実際に効く。異なる2書体（DejaVu Serif / DejaVu Sans Mono — 一般的な
+/// Linux ホストの system fontdb で名前解決できる書体）を指定すると
+/// glyph path の形状そのものが変わり、override 無しとも異なることを
+/// 担保する。override が no-op に戻ると全て同一出力になり落ちる。
+/// 併せて優先順位も固定する: テーマ既定（chalk スタック）より override
+/// が優先されるため、chalk + override Serif は None + override Serif の
+/// glyph を使う（少なくとも chalk 単独とは異なる）。
 #[test]
-fn test_transform_svg_font_family_override_is_noop_after_flatten() {
+fn test_transform_svg_font_family_override_changes_glyph_output() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">
         <text x="20" y="50" font-size="24">Hi</text>
     </svg>"##;
-    let opts = TransformOptions {
-        seed: Some(42),
-        font_family_override: Some("Virgil".to_string()),
-        theme: Theme::None,
+    let config = JitterConfig::default();
+    let run = |override_family: Option<&str>, theme: Theme| {
+        let opts = TransformOptions {
+            seed: Some(42),
+            font_family_override: override_family.map(str::to_string),
+            theme,
+        };
+        transform_svg(svg, &config, &opts, None).unwrap()
     };
-    let out = transform_svg(svg, &JitterConfig::default(), &opts, None).unwrap();
+
+    let serif = run(Some("DejaVu Serif"), Theme::None);
+    let mono = run(Some("DejaVu Sans Mono"), Theme::None);
+    let no_override = run(None, Theme::None);
+
+    // The override must actually resolve glyphs (a path appears) …
     assert!(
-        !out.contains("Virgil"),
-        "font_family_override is a no-op after #4 flatten, but output mentions Virgil: {out}"
+        serif.contains("<path"),
+        "override with a resolvable family should produce glyph paths: {serif}"
+    );
+    // … with a different shape per family …
+    assert_ne!(
+        serif, mono,
+        "differing font families must produce differing glyph output"
+    );
+    // … and a different result from not applying any family at all.
+    assert_ne!(
+        serif, no_override,
+        "font_family_override must change the output, not be a no-op"
+    );
+
+    // Precedence: an explicit override beats the chalk theme stack.
+    // Note: this assert_ne only proves the override is not ignored
+    // under Chalk (an ignored override would render identically to
+    // chalk_alone); it does not by itself prove the glyphs equal the
+    // Theme::None + same-override output above.
+    let chalk_with_serif_override = run(Some("DejaVu Serif"), Theme::Chalk);
+    let chalk_alone = run(None, Theme::Chalk);
+    assert_ne!(
+        chalk_with_serif_override, chalk_alone,
+        "override must take precedence over the theme font stack"
     );
 }
 

@@ -87,6 +87,16 @@ pub trait ThemeStyle: Sync {
         None
     }
 
+    /// Font-family stack applied to `<text>` elements *before* the
+    /// text-to-path flattening pass resolves glyphs through usvg's fontdb.
+    /// Themes with a characteristic lettering style (chalk) override this;
+    /// the first family the host fontdb can resolve wins, so a stack of
+    /// handwriting faces ending in a generic family is the right shape.
+    /// An explicit `--font-family` override takes precedence over this.
+    fn font_family(&self) -> Option<&'static str> {
+        None
+    }
+
     fn extra_replicas(&self, tag: &str) -> usize {
         let _ = tag;
         0
@@ -208,5 +218,49 @@ mod tests {
     #[test]
     fn path_is_closed_empty_string_returns_false() {
         assert!(!path_is_closed(""));
+    }
+
+    #[test]
+    fn chalk_theme_is_selectable_and_exposes_blackboard_style() {
+        let style = theme_style(Theme::Chalk);
+        // Background: the chalkboard color.
+        assert_eq!(
+            style.background(),
+            Some(crate::svg::chalk::CHALK_BACKGROUND)
+        );
+        // Line color: the chalk-white default stroke.
+        assert_eq!(
+            style.default_stroke_static(),
+            Some(crate::svg::chalk::CHALK_DEFAULT_STROKE.to_string())
+        );
+        assert_eq!(
+            style.stroke_static("#000000"),
+            crate::svg::chalk::CHALK_DEFAULT_STROKE
+        );
+        // Font: a chalk-style handwriting stack is selected.
+        assert_eq!(
+            style.font_family(),
+            Some(crate::svg::chalk::CHALK_FONT_FAMILY)
+        );
+    }
+
+    #[test]
+    fn other_themes_have_no_font_family() {
+        // Chalk is the only theme overriding font_family(); every other
+        // theme must stay None so no font stack is forced on its text.
+        for theme in [
+            Theme::None,
+            Theme::Blueprint,
+            Theme::Sumi,
+            Theme::Watercolor,
+            Theme::Marker,
+            Theme::Manga,
+        ] {
+            assert_eq!(
+                theme_style(theme).font_family(),
+                None,
+                "{theme:?} must not define a font family"
+            );
+        }
     }
 }

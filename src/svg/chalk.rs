@@ -36,6 +36,9 @@ impl ThemeStyle for ChalkStyle {
     fn background(&self) -> Option<&'static str> {
         Some(CHALK_BACKGROUND)
     }
+    fn font_family(&self) -> Option<&'static str> {
+        Some(CHALK_FONT_FAMILY)
+    }
     fn extra_replicas(&self, tag: &str) -> usize {
         if matches!(
             tag,
@@ -57,6 +60,16 @@ const CHALK_PALETTE: &[&str] = &[
 
 pub const CHALK_BACKGROUND: &str = "#1f2a25";
 pub const CHALK_DEFAULT_STROKE: &str = "#f5f5f5";
+
+/// Chalk lettering: a handwriting stack in the spirit of chalk on a board.
+/// No font is bundled (see `fonts/README.md`), so the stack walks from the
+/// preferred handwriting faces (Caveat / Patrick Hand — the OFL faces the
+/// fonts README recommends) through the handwriting faces that ship with
+/// Windows / macOS, and ends at the generic `cursive` family. usvg's fontdb
+/// resolves the first family the host actually has; users can drop Caveat
+/// into a directory and pass `--font-dir` for a reproducible result.
+pub const CHALK_FONT_FAMILY: &str =
+    "'Caveat', 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive";
 
 pub fn apply_chalk_stroke<R: Rng + ?Sized>(rng: &mut R) -> &'static str {
     CHALK_PALETTE[rng.gen_range(0..CHALK_PALETTE.len())]
@@ -129,6 +142,55 @@ mod tests {
         assert!(defs.contains("feDisplacementMap"));
         assert!(defs.contains("feGaussianBlur"));
         assert!(defs.contains(r#"seed="42""#));
+    }
+
+    #[test]
+    fn chalk_background_is_dark_blackboard_green() {
+        // Parse #rrggbb and check it reads as a blackboard: dark overall,
+        // with green the strongest channel (slate-green board).
+        let hex = CHALK_BACKGROUND.trim_start_matches('#');
+        let r = u8::from_str_radix(&hex[0..2], 16).unwrap();
+        let g = u8::from_str_radix(&hex[2..4], 16).unwrap();
+        let b = u8::from_str_radix(&hex[4..6], 16).unwrap();
+        assert!(
+            r < 0x40 && g < 0x40 && b < 0x40,
+            "background must be dark: {CHALK_BACKGROUND}"
+        );
+        assert!(
+            g >= r && g >= b,
+            "background must lean green: {CHALK_BACKGROUND}"
+        );
+    }
+
+    #[test]
+    fn chalk_default_stroke_is_chalk_white() {
+        // The Issue asks for chalk white (#EEEEEE or thereabouts): every
+        // channel of the default stroke must be at least that bright.
+        let hex = CHALK_DEFAULT_STROKE.trim_start_matches('#');
+        for i in (0..6).step_by(2) {
+            let channel = u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
+            assert!(
+                channel >= 0xEE,
+                "stroke channel too dark: {CHALK_DEFAULT_STROKE}"
+            );
+        }
+        // Every palette entry is a near-white chalk (white or a pale tint).
+        for color in CHALK_PALETTE {
+            let hex = color.trim_start_matches('#');
+            let min = (0..6)
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .min()
+                .unwrap();
+            assert!(min >= 0xB0, "palette entry too saturated/dark: {color}");
+        }
+    }
+
+    #[test]
+    fn chalk_font_family_prefers_handwriting_faces() {
+        assert!(CHALK_FONT_FAMILY.contains("Caveat"));
+        // Generic fallback so hosts without any handwriting face still resolve.
+        assert!(CHALK_FONT_FAMILY.ends_with("cursive"));
     }
 
     #[test]

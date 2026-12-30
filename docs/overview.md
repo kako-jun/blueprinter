@@ -153,7 +153,7 @@ replaced by image references.
 | `blueprint` | Implemented | Technical-drawing aesthetic: dark blue background with light line strokes. |
 | `sumi` | Implemented | Japanese ink wash painting with grayscale strokes and a raster bleed pass via the aquarelle compositor. |
 | `watercolor` | Implemented | Soft pastel palette with diffuse raster bleed compositing (via the aquarelle compositor) and stroke replicas for pigment spread. |
-| `chalk` | Implemented | White (and pale color) chalk on a slate-green chalkboard, with a turbulence-driven dust filter that breaks each stroke up. |
+| `chalk` | Implemented | White (and pale color) chalk on a slate-green chalkboard, with a turbulence-driven dust filter that breaks each stroke up, and a handwriting font stack for chalk-style lettering. |
 | `marker` | Implemented | Six-color neon highlighter palette on a dark navy sketchbook, with a Gaussian-blur halo behind each shape and translucent palette fills. |
 | `manga` | Implemented | Pure black ink on white paper, with three SVG `<pattern>` screentones (sparse dots / dense dots / diagonal lines) sampled per closed shape. Speed lines are out of scope (would require layout). |
 

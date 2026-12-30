@@ -188,9 +188,10 @@ blueprinter transform -i input.svg -o output.png --theme chalk --seed 42
 **Features:**
 - Chalkboard background (#1f2a25) inserted automatically
 - White-dominated palette with pale yellow / pink / blue / green chalk accents
-- `chalk-dust` filter combining `feTurbulence` + `feDisplacementMap` + light Gaussian blur for a powdery, broken-line look
+- `chalk-dust` filter combining `feTurbulence` + `feDisplacementMap` + light Gaussian blur for a powdery, broken-line look; the displacement frays line ends, and a faint offset replica of each stroke scatters the chalk dust further
 - Semi-transparent stroke opacity (0.7–0.95) per stroke for uneven pressure
 - Closed shapes get `fill="none"` — chalk is treated as a line medium
+- Chalk-style lettering: text is set in a handwriting font stack (`'Caveat', 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive`) before glyph flattening. No font is bundled, so the first face your host (or `--font-dir`) provides wins; `--font-family` overrides the stack
 
 ## Current Status
 
@@ -231,7 +232,7 @@ The first public crate/release target is `v0.1.0`.
 
 Text in the input SVG is flattened to glyph outline paths via `usvg` (#4) before any styling runs, so fonts are resolved up-front. blueprinter loads the host's system fonts so any `font-family` referenced in the input SVG (e.g. `Arial`, `Helvetica`) resolves. If the requested face is not installed, `usvg` falls back to whatever the fontdb can match.
 
-Note: with #4 glyph-path flattening, the `--font-family` CLI flag no longer applies at the SVG attribute level. Text rendering uses the fonts loaded into the rasterizer's font database (via `--font-dir`, or the system font database). `--font-family` is retained for API stability and may be re-enabled by a future text styling pass.
+The `--font-family` CLI flag applies again: its value is written onto every `<text>` element's `font-family` (attribute and `style` declaration) before glyph-path flattening, so `usvg` resolves glyphs with that family first. It takes precedence over a theme's built-in font stack (e.g. chalk's handwriting stack). The requested family still has to resolve through the font database (via `--font-dir`, or the system font database); if no face in the stack is installed, `usvg` falls back to whatever the fontdb can match.
 
 For cross-platform reproducibility, pass `--font-dir <path>` to load every `.ttf` / `.otf` in a directory into the fontdb. This is the recommended way to pin specific fonts:
 

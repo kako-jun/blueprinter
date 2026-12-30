@@ -69,7 +69,7 @@
 - [x] Theme trait / enum 設計
 - [x] blueprint テーマ（デフォルト）実装
 - [x] marker テーマ実装（暗いネイビー背景・蛍光6色パレット・marker-glow filter・低 alpha 塗り）
-- [x] chalk テーマ実装（黒板緑 #1f2a25 背景・白主体パレット・chalk-dust filter）
+- [x] chalk テーマ実装（黒板緑 #1f2a25 背景・白主体パレット・chalk-dust filter・手書きフォントスタック適用 #8）
 - [x] カラーパレット定義（blueprint: 背景 #1a3a5c、stroke #e8e8e8、fill none）
 - [x] fill / stroke のテーマ適用
 
@@ -107,11 +107,6 @@
 セッション間で忘れず把握しておくべき制限事項。解消・実装決定時に削除またはアーカイブする。
 
 ### 機能の暫定状態
-
-- **`--font-family` フラグが no-op (#4 glyph path 化以降)**
-  - API は破壊変更回避のため残置
-  - glyph path 化後は font 属性が SVG に存在しないため当たらない
-  - 再有効化検討: #35
 
 - **usvg canonicalize の副作用**
   - `<text>` を含む SVG では rect / circle / ellipse / polygon が path に化け、色名が hex 化される（`red` → `#ff0000`）

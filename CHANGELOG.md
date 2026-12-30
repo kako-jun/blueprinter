@@ -7,8 +7,13 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 ## [Unreleased]
 
 ### Added
+- chalk テーマにフォント選定を実装（#8）: `ThemeStyle::font_family()` を追加し、chalk はチョーク手書き風スタック `'Caveat', 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive` を返す。フォントは同梱せず、ホストの fontdb（または `--font-dir`）で解決できた最初の書体が使われる
+- `apply_font_family`: glyph path 展開前に `<text>` の font-family 属性（または style 宣言）を書き換えるヘルパー
 - CLI jitter 調整の明示化（#22）: `--jitter-amplitude`（既定 `2.0`）/ `--jitter-frequency`（既定 `5.0`）/ `--jitter-stroke-width-var`（既定 `0.2`）の各パラメータの意味・既定値・効果を `--help` / README / docs に記載し、subtle / default / rough の使用例を追加。フラグ省略時は従来と等価
 - `tests/cli_jitter.rs`: 実際のバイナリ経由で、省略時と既定値明示時の一致、seeded runs の再現性、各フラグが単独で出力に決定的に効くことを検証する統合テスト
+
+### Changed
+- `--font-family` が glyph path 展開前の属性書き換えとして実際に効くようになった（従来は #4 以降 no-op とされていた経路を、テーマ既定フォントと同じ仕組みで再有効化。上書きがテーマ既定より優先）
 
 ## [0.2.0] - 2026-05-19
 
