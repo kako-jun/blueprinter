@@ -550,6 +550,10 @@ fn test_transform_svg_font_family_override_changes_glyph_output() {
     );
 
     // Precedence: an explicit override beats the chalk theme stack.
+    // Note: this assert_ne only proves the override is not ignored
+    // under Chalk (an ignored override would render identically to
+    // chalk_alone); it does not by itself prove the glyphs equal the
+    // Theme::None + same-override output above.
     let chalk_with_serif_override = run(Some("DejaVu Serif"), Theme::Chalk);
     let chalk_alone = run(None, Theme::Chalk);
     assert_ne!(

@@ -131,7 +131,22 @@ pub fn apply_font_family(svg: &str, family: &str) -> String {
 /// attribute early and produce malformed XML. When the outer quote is
 /// a single quote, inner family names use double quotes instead; when
 /// it is a double quote, inner double quotes become single quotes.
+///
+/// Limitation / mixed quotes: if `family` mixes both quote kinds
+/// (only reachable via a pathological user-supplied `--font-family`),
+/// blindly swapping one kind would mangle the names delimited by the
+/// other kind. For that case the outer-quote character is instead
+/// escaped as an XML entity (`&apos;` / `&quot;`): the XML parser
+/// decodes it back to the original quote after attribute delimiting,
+/// so the CSS the parser sees is unchanged and the XML stays
+/// well-formed.
 fn adapt_family_for_quote(family: &str, quote: char) -> String {
+    if family.contains('\'') && family.contains('"') {
+        return match quote {
+            '\'' => family.replace('\'', "&apos;"),
+            _ => family.replace('"', "&quot;"),
+        };
+    }
     if quote == '\'' {
         family.replace('\'', "\"")
     } else {
@@ -225,9 +240,23 @@ struct AttrValueSpan {
 /// inside a single start tag, together with the delimiting quote char.
 /// Returns byte offsets into `tag`.
 fn find_attr_value_span(tag: &str, name: &str) -> Option<AttrValueSpan> {
+    let bytes = tag.as_bytes();
     let mut search_from = 0;
     while let Some(rel) = tag[search_from..].find(name) {
         let idx = search_from + rel;
+        // The match must start at an attribute-name boundary: the
+        // preceding byte must be whitespace (or the start of the tag
+        // string). Without this, `style` matches inside `font-style`
+        // or `data-style`, and `font-family` inside `data-font-family`,
+        // rewriting the wrong attribute and leaving the real one —
+        // which wins the cascade — untouched. A preceding `-`,
+        // alphanumeric, `_`, `.` or `:` (all valid in longer attribute
+        // names) therefore disqualifies the match.
+        let at_boundary = idx == 0 || bytes[idx - 1].is_ascii_whitespace();
+        if !at_boundary {
+            search_from = idx + name.len();
+            continue;
+        }
         let after = tag[idx + name.len()..].trim_start();
         if let Some(after_eq) = after.strip_prefix('=') {
             let after_eq = after_eq.trim_start();
@@ -365,6 +394,72 @@ mod tests {
         assert_eq!(
             out,
             r#"<text font-family="'Caveat', cursive"><tspan font-family="'Caveat', cursive">A</tspan><tspan>B</tspan></text>"#
+        );
+    }
+
+    #[test]
+    fn apply_font_family_rewrites_style_not_font_style_prefix() {
+        // Regression: `style` must not match inside `font-style`.
+        // Previously the font-style value was treated as the style
+        // attribute, so the real style declaration (which wins the
+        // cascade) was left untouched and the override was lost.
+        let svg = r#"<text font-style="italic" style="font-family: serif; fill: red">Hi</text>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert_eq!(
+            out,
+            r#"<text font-style="italic" style="font-family:'Caveat', cursive; fill: red">Hi</text>"#
+        );
+    }
+
+    #[test]
+    fn apply_font_family_rewrites_real_style_not_data_style() {
+        // Regression: `style` must not match inside `data-style`, and
+        // the `font-family` text inside the data-style value must not
+        // be treated as a font-family attribute either.
+        let svg = r#"<text data-style="font-family: serif" style="font-family: serif">Hi</text>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert_eq!(
+            out,
+            r#"<text data-style="font-family: serif" style="font-family:'Caveat', cursive">Hi</text>"#
+        );
+    }
+
+    #[test]
+    fn apply_font_family_rewrites_real_font_family_not_data_font_family() {
+        // Regression: `font-family` must not match inside
+        // `data-font-family`; only the real attribute is rewritten.
+        let svg = r#"<text data-font-family="serif" font-family="serif">Hi</text>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert_eq!(
+            out,
+            r#"<text data-font-family="serif" font-family="'Caveat', cursive">Hi</text>"#
+        );
+    }
+
+    #[test]
+    fn apply_font_family_rewrites_tspan_with_its_own_style_declaration() {
+        // A tspan carrying its own style font-family overrides the
+        // inherited one, so it must be rewritten too; a tspan without
+        // its own specification inherits from <text> and is left alone.
+        let svg = r#"<text font-family="serif"><tspan style="font-family: serif; fill: red">A</tspan><tspan>B</tspan></text>"#;
+        let out = apply_font_family(svg, "'Caveat', cursive");
+        assert_eq!(
+            out,
+            r#"<text font-family="'Caveat', cursive"><tspan style="font-family:'Caveat', cursive; fill: red">A</tspan><tspan>B</tspan></text>"#
+        );
+    }
+
+    #[test]
+    fn adapt_family_for_quote_escapes_outer_quote_when_family_mixes_quotes() {
+        // Mixed quote kinds: swapping would mangle the other kind's
+        // delimiters, so the outer quote is entity-escaped instead.
+        assert_eq!(
+            adapt_family_for_quote(r#"'A"B', "C'D""#, '\''),
+            r#"&apos;A"B&apos;, "C&apos;D""#
+        );
+        assert_eq!(
+            adapt_family_for_quote(r#"'A"B', "C'D""#, '"'),
+            r#"'A&quot;B', &quot;C'D&quot;"#
         );
     }
 
