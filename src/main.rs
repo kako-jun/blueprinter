@@ -93,20 +93,42 @@ struct MmdcArgs {
     /// Background colour passed to mmdc (`-b` / --backgroundColor).
     /// Defaults to `transparent` so the blueprinter theme background
     /// shows through.
-    #[arg(long, alias = "mmdc-backgroundColor")]
+    #[arg(long, visible_alias = "mmdc-backgroundColor")]
     mmdc_background_color: Option<String>,
 
-    /// Diagram width passed to mmdc (`-w`), in pixels
-    #[arg(long)]
+    /// Diagram width passed to mmdc (`-w`), in pixels (must be at least 1)
+    #[arg(long, value_parser = parse_positive_u32)]
     mmdc_width: Option<u32>,
 
-    /// Diagram height passed to mmdc (`-H`), in pixels
-    #[arg(long)]
+    /// Diagram height passed to mmdc (`-H`), in pixels (must be at least 1)
+    #[arg(long, value_parser = parse_positive_u32)]
     mmdc_height: Option<u32>,
 
-    /// Scale factor passed to mmdc (`-s`)
-    #[arg(long)]
+    /// Scale factor passed to mmdc (`-s`); must be finite and positive
+    #[arg(long, value_parser = parse_positive_finite_f64)]
     mmdc_scale: Option<f64>,
+}
+
+/// clap value parser for `--mmdc-width` / `--mmdc-height`: at least 1.
+fn parse_positive_u32(value: &str) -> Result<u32, String> {
+    let parsed: u32 = value
+        .parse()
+        .map_err(|_| format!("`{value}` is not a valid positive integer"))?;
+    if parsed < 1 {
+        return Err("value must be at least 1".to_string());
+    }
+    Ok(parsed)
+}
+
+/// clap value parser for `--mmdc-scale`: finite and strictly positive.
+fn parse_positive_finite_f64(value: &str) -> Result<f64, String> {
+    let parsed: f64 = value
+        .parse()
+        .map_err(|_| format!("`{value}` is not a valid number"))?;
+    if !parsed.is_finite() || parsed <= 0.0 {
+        return Err("value must be finite and greater than 0".to_string());
+    }
+    Ok(parsed)
 }
 
 fn mmdc_options_from_args(args: &MmdcArgs) -> MmdcOptions {
@@ -349,7 +371,9 @@ fn run_md_batch(
                 std::process::exit(127);
             }
             Err(err) => {
-                eprintln!("[{n}/{total}] mmdc failed: {err}", total = blocks.len());
+                // RenderError's Display already carries the "mmdc failed:"
+                // prefix; do not repeat it here.
+                eprintln!("[{n}/{total}] {err}", total = blocks.len());
                 failures += 1;
                 continue;
             }
@@ -762,6 +786,59 @@ mod tests {
             MmdcOptions::default().background_color.as_deref(),
             Some("transparent")
         );
+    }
+
+    #[test]
+    fn render_cli_rejects_invalid_mmdc_scale_and_dimensions() {
+        for args in [
+            vec!["--mmdc-scale", "0"],
+            vec!["--mmdc-scale", "-1"],
+            vec!["--mmdc-scale", "inf"],
+            vec!["--mmdc-scale", "NaN"],
+            vec!["--mmdc-width", "0"],
+            vec!["--mmdc-height", "0"],
+        ] {
+            let mut full = vec!["blueprinter", "render", "-i", "d.mmd", "-o", "out.png"];
+            full.extend(args.iter().copied());
+            assert!(
+                Cli::try_parse_from(full).is_err(),
+                "expected rejection for {args:?}"
+            );
+        }
+        // Valid boundary values are accepted.
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "render",
+            "-i",
+            "d.mmd",
+            "-o",
+            "out.png",
+            "--mmdc-scale",
+            "0.5",
+            "--mmdc-width",
+            "1",
+            "--mmdc-height",
+            "1",
+        ])
+        .unwrap();
+        let Commands::Render { mmdc, .. } = cli.command else {
+            panic!("expected render command");
+        };
+        assert_eq!(mmdc.mmdc_scale, Some(0.5));
+        assert_eq!(mmdc.mmdc_width, Some(1));
+        assert_eq!(mmdc.mmdc_height, Some(1));
+    }
+
+    #[test]
+    fn mmdc_value_parsers_enforce_ranges() {
+        assert_eq!(parse_positive_u32("1"), Ok(1));
+        assert!(parse_positive_u32("0").is_err());
+        assert!(parse_positive_u32("-1").is_err());
+        assert_eq!(parse_positive_finite_f64("2"), Ok(2.0));
+        assert!(parse_positive_finite_f64("0").is_err());
+        assert!(parse_positive_finite_f64("-0.5").is_err());
+        assert!(parse_positive_finite_f64("inf").is_err());
+        assert!(parse_positive_finite_f64("NaN").is_err());
     }
 
     #[test]

@@ -180,13 +180,44 @@ fn run_mmdc(args: &[String], source: &str) -> Result<String, RenderError> {
     let output = child
         .wait_with_output()
         .map_err(|e| RenderError::Io(e.to_string()))?;
+    // Collect the writer thread's result instead of discarding it.
     // A broken pipe on the writer side just means mmdc exited early; the
-    // exit status / stderr below carries the useful diagnostic.
-    let _ = writer.join();
+    // exit status / stderr below carries the useful diagnostic, so that
+    // case stays ignored. Any other write error (or a writer panic) is
+    // only detectable / meaningful when mmdc itself succeeded — then the
+    // source may have been truncated, so surface it as an I/O error
+    // instead of silently returning a possibly incomplete render.
+    let writer_result = writer.join();
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(RenderError::MmdcFailed(stderr));
+        let msg = if stderr.is_empty() {
+            format!("mmdc exited with {} (no stderr output)", output.status)
+        } else {
+            format!("mmdc exited with {}: {}", output.status, stderr)
+        };
+        return Err(RenderError::MmdcFailed(msg));
+    }
+
+    match writer_result {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Ok(Err(e)) => {
+            return Err(RenderError::Io(format!(
+                "failed to write Mermaid source to mmdc stdin: {e}"
+            )));
+        }
+        Err(_) => {
+            return Err(RenderError::Io(
+                "mmdc stdin writer thread panicked".to_string(),
+            ));
+        }
+    }
+
+    if output.stdout.iter().all(|b| b.is_ascii_whitespace()) {
+        return Err(RenderError::MmdcFailed(
+            "mmdc exited with success but produced no output (empty stdout)".to_string(),
+        ));
     }
 
     String::from_utf8(output.stdout)
