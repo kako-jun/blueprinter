@@ -3,7 +3,9 @@ use std::fs;
 use std::path::Path;
 
 use blueprinter::jitter::JitterConfig;
-use blueprinter::render::{extract_mermaid_blocks, mermaid_to_svg, RenderError};
+use blueprinter::render::{
+    extract_mermaid_blocks, is_mermaid_input, mermaid_to_svg_with_options, MmdcOptions, RenderError,
+};
 use blueprinter::svg::{
     export_to_png, export_to_webp, theme_style, transform_svg, Theme, TransformOptions,
     DEFAULT_SEED,
@@ -78,6 +80,71 @@ struct StyleArgs {
     font_dir: Option<String>,
 }
 
+/// Options forwarded to the external `mmdc` (Mermaid CLI) command (#9).
+/// Only used when Mermaid input is rendered: the `render` command, `md`
+/// blocks, and `transform` inputs auto-detected as Mermaid by their
+/// `.mmd` / `.mermaid` extension.
+#[derive(Args)]
+struct MmdcArgs {
+    /// Mermaid theme passed to mmdc (`-t`): default, forest, dark, neutral, …
+    #[arg(long)]
+    mmdc_theme: Option<String>,
+
+    /// Background colour passed to mmdc (`-b` / --backgroundColor).
+    /// Defaults to `transparent` so the blueprinter theme background
+    /// shows through.
+    #[arg(long, visible_alias = "mmdc-backgroundColor")]
+    mmdc_background_color: Option<String>,
+
+    /// Diagram width passed to mmdc (`-w`), in pixels (must be at least 1)
+    #[arg(long, value_parser = parse_positive_u32)]
+    mmdc_width: Option<u32>,
+
+    /// Diagram height passed to mmdc (`-H`), in pixels (must be at least 1)
+    #[arg(long, value_parser = parse_positive_u32)]
+    mmdc_height: Option<u32>,
+
+    /// Scale factor passed to mmdc (`-s`); must be finite and positive
+    #[arg(long, value_parser = parse_positive_finite_f64)]
+    mmdc_scale: Option<f64>,
+}
+
+/// clap value parser for `--mmdc-width` / `--mmdc-height`: at least 1.
+fn parse_positive_u32(value: &str) -> Result<u32, String> {
+    let parsed: u32 = value
+        .parse()
+        .map_err(|_| format!("`{value}` is not a valid positive integer"))?;
+    if parsed < 1 {
+        return Err("value must be at least 1".to_string());
+    }
+    Ok(parsed)
+}
+
+/// clap value parser for `--mmdc-scale`: finite and strictly positive.
+fn parse_positive_finite_f64(value: &str) -> Result<f64, String> {
+    let parsed: f64 = value
+        .parse()
+        .map_err(|_| format!("`{value}` is not a valid number"))?;
+    if !parsed.is_finite() || parsed <= 0.0 {
+        return Err("value must be finite and greater than 0".to_string());
+    }
+    Ok(parsed)
+}
+
+fn mmdc_options_from_args(args: &MmdcArgs) -> MmdcOptions {
+    let mut options = MmdcOptions::default();
+    if args.mmdc_theme.is_some() {
+        options.theme = args.mmdc_theme.clone();
+    }
+    if args.mmdc_background_color.is_some() {
+        options.background_color = args.mmdc_background_color.clone();
+    }
+    options.width = args.mmdc_width;
+    options.height = args.mmdc_height;
+    options.scale = args.mmdc_scale;
+    options
+}
+
 /// Output options shared by `render` and `transform`.
 #[derive(Args)]
 struct OutputArgs {
@@ -108,24 +175,33 @@ struct OutputArgs {
 enum Commands {
     /// Render a Mermaid diagram (via external `mmdc`) into hand-drawn output
     Render {
-        /// Input Mermaid file path (.mmd / .mermaid)
+        /// Input Mermaid file path (.mmd / .mermaid), or `-` to read
+        /// Mermaid source from stdin
         #[arg(short, long)]
         input: String,
 
         #[command(flatten)]
         style: StyleArgs,
+
+        #[command(flatten)]
+        mmdc: MmdcArgs,
 
         #[command(flatten)]
         output_args: OutputArgs,
     },
-    /// Transform an existing SVG's appearance without changing layout
+    /// Transform an existing SVG's appearance without changing layout.
+    /// A `.mmd` / `.mermaid` input is auto-detected and routed through
+    /// `mmdc` first (#9); `-` reads SVG from stdin.
     Transform {
-        /// Input SVG file path
+        /// Input SVG (or .mmd / .mermaid) file path, or `-` for stdin
         #[arg(short, long)]
         input: String,
 
         #[command(flatten)]
         style: StyleArgs,
+
+        #[command(flatten)]
+        mmdc: MmdcArgs,
 
         #[command(flatten)]
         output_args: OutputArgs,
@@ -154,6 +230,9 @@ enum Commands {
         #[command(flatten)]
         style: StyleArgs,
 
+        #[command(flatten)]
+        mmdc: MmdcArgs,
+
         /// Output format (png, webp, svg). Default: png. svg is debug-only.
         #[arg(long, default_value = "png")]
         format: String,
@@ -179,28 +258,29 @@ fn main() {
         Commands::Render {
             input,
             style,
+            mmdc,
             output_args,
         } => {
             let mermaid = read_input(&input);
-            let svg = match mermaid_to_svg(&mermaid) {
-                Ok(svg) => svg,
-                Err(RenderError::MmdcNotFound) => {
-                    eprintln!("Error: {}", RenderError::MmdcNotFound);
-                    std::process::exit(127);
-                }
-                Err(err) => {
-                    eprintln!("Error: {err}");
-                    std::process::exit(1);
-                }
-            };
+            let options = mmdc_options_from_args(&mmdc);
+            let svg = render_mermaid_or_exit(&mermaid, &options);
             run_pipeline(&svg, &input, &style, &output_args, "rendered");
         }
         Commands::Transform {
             input,
             style,
+            mmdc,
             output_args,
         } => {
-            let svg = read_input(&input);
+            let source = read_input(&input);
+            // #9: auto-detect Mermaid input by extension and route it
+            // through mmdc before the usual SVG pipeline.
+            let svg = if is_mermaid_input(Path::new(&input)) {
+                let options = mmdc_options_from_args(&mmdc);
+                render_mermaid_or_exit(&source, &options)
+            } else {
+                source
+            };
             run_pipeline(&svg, &input, &style, &output_args, "transformed");
         }
         Commands::Convert { input, output } => {
@@ -212,20 +292,43 @@ fn main() {
             input,
             out_dir,
             style,
+            mmdc,
             format,
             scale,
             width,
             height,
         } => {
-            run_md_batch(&input, &out_dir, &style, &format, scale, width, height);
+            let options = mmdc_options_from_args(&mmdc);
+            run_md_batch(
+                &input, &out_dir, &style, &options, &format, scale, width, height,
+            );
         }
     }
 }
 
+/// Converts Mermaid source to SVG, exiting with a user-facing message
+/// on failure: 127 when `mmdc` is not installed (with the install hint
+/// carried by `RenderError::MmdcNotFound`), 1 for other failures.
+fn render_mermaid_or_exit(mermaid: &str, options: &MmdcOptions) -> String {
+    match mermaid_to_svg_with_options(mermaid, options) {
+        Ok(svg) => svg,
+        Err(RenderError::MmdcNotFound) => {
+            eprintln!("Error: {}", RenderError::MmdcNotFound);
+            std::process::exit(127);
+        }
+        Err(err) => {
+            eprintln!("Error: {err}");
+            std::process::exit(1);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_md_batch(
     input_path: &str,
     out_dir: &str,
     style: &StyleArgs,
+    mmdc_options: &MmdcOptions,
     format: &str,
     scale: f32,
     width: Option<u32>,
@@ -261,14 +364,16 @@ fn run_md_batch(
         let out_path = Path::new(out_dir).join(format!("{stem}-{n}.{ext}"));
         let out_str = out_path.to_string_lossy().into_owned();
 
-        let svg = match mermaid_to_svg(mermaid) {
+        let svg = match mermaid_to_svg_with_options(mermaid, mmdc_options) {
             Ok(svg) => svg,
             Err(RenderError::MmdcNotFound) => {
                 eprintln!("Error: {}", RenderError::MmdcNotFound);
                 std::process::exit(127);
             }
             Err(err) => {
-                eprintln!("[{n}/{total}] mmdc failed: {err}", total = blocks.len());
+                // RenderError's Display already carries the "mmdc failed:"
+                // prefix; do not repeat it here.
+                eprintln!("[{n}/{total}] {err}", total = blocks.len());
                 failures += 1;
                 continue;
             }
@@ -295,6 +400,20 @@ fn run_md_batch(
 }
 
 fn read_input(path: &str) -> String {
+    // `-` reads from stdin, so piped input works, e.g.
+    // `mmdc -i diagram.mmd -o - | blueprinter transform -i - -o out.png`
+    // and `cat diagram.mmd | blueprinter render -i - -o out.png`.
+    if path == "-" {
+        use std::io::Read;
+        let mut buf = String::new();
+        return match std::io::stdin().read_to_string(&mut buf) {
+            Ok(_) => buf,
+            Err(err) => {
+                eprintln!("Error: failed to read input from stdin: {err}");
+                std::process::exit(1);
+            }
+        };
+    }
     match fs::read_to_string(path) {
         Ok(content) => content,
         Err(err) => {
@@ -599,6 +718,7 @@ mod tests {
             input,
             style,
             output_args,
+            ..
         } = cli.command
         else {
             panic!("expected render command");
@@ -608,6 +728,170 @@ mod tests {
         assert_eq!(style.theme, "manga");
         assert_eq!(style.seed, Some(7));
         assert_eq!(output_args.width, Some(800));
+    }
+
+    #[test]
+    fn render_cli_forwards_mmdc_options() {
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "render",
+            "-i",
+            "diagram.mmd",
+            "-o",
+            "out.png",
+            "--mmdc-theme",
+            "dark",
+            "--mmdc-background-color",
+            "#1a1a2e",
+            "--mmdc-width",
+            "800",
+            "--mmdc-height",
+            "600",
+            "--mmdc-scale",
+            "2",
+        ])
+        .unwrap();
+        let Commands::Render { mmdc, .. } = cli.command else {
+            panic!("expected render command");
+        };
+        let options = mmdc_options_from_args(&mmdc);
+        assert_eq!(
+            options,
+            MmdcOptions {
+                theme: Some("dark".to_string()),
+                background_color: Some("#1a1a2e".to_string()),
+                width: Some(800),
+                height: Some(600),
+                scale: Some(2.0),
+            }
+        );
+    }
+
+    #[test]
+    fn mmdc_options_default_keeps_transparent_background() {
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "render",
+            "-i",
+            "diagram.mmd",
+            "-o",
+            "out.png",
+        ])
+        .unwrap();
+        let Commands::Render { mmdc, .. } = cli.command else {
+            panic!("expected render command");
+        };
+        assert_eq!(mmdc_options_from_args(&mmdc), MmdcOptions::default());
+        assert_eq!(
+            MmdcOptions::default().background_color.as_deref(),
+            Some("transparent")
+        );
+    }
+
+    #[test]
+    fn render_cli_rejects_invalid_mmdc_scale_and_dimensions() {
+        for args in [
+            vec!["--mmdc-scale", "0"],
+            vec!["--mmdc-scale", "-1"],
+            vec!["--mmdc-scale", "inf"],
+            vec!["--mmdc-scale", "NaN"],
+            vec!["--mmdc-width", "0"],
+            vec!["--mmdc-height", "0"],
+        ] {
+            let mut full = vec!["blueprinter", "render", "-i", "d.mmd", "-o", "out.png"];
+            full.extend(args.iter().copied());
+            assert!(
+                Cli::try_parse_from(full).is_err(),
+                "expected rejection for {args:?}"
+            );
+        }
+        // Valid boundary values are accepted.
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "render",
+            "-i",
+            "d.mmd",
+            "-o",
+            "out.png",
+            "--mmdc-scale",
+            "0.5",
+            "--mmdc-width",
+            "1",
+            "--mmdc-height",
+            "1",
+        ])
+        .unwrap();
+        let Commands::Render { mmdc, .. } = cli.command else {
+            panic!("expected render command");
+        };
+        assert_eq!(mmdc.mmdc_scale, Some(0.5));
+        assert_eq!(mmdc.mmdc_width, Some(1));
+        assert_eq!(mmdc.mmdc_height, Some(1));
+    }
+
+    #[test]
+    fn mmdc_value_parsers_enforce_ranges() {
+        assert_eq!(parse_positive_u32("1"), Ok(1));
+        assert!(parse_positive_u32("0").is_err());
+        assert!(parse_positive_u32("-1").is_err());
+        assert_eq!(parse_positive_finite_f64("2"), Ok(2.0));
+        assert!(parse_positive_finite_f64("0").is_err());
+        assert!(parse_positive_finite_f64("-0.5").is_err());
+        assert!(parse_positive_finite_f64("inf").is_err());
+        assert!(parse_positive_finite_f64("NaN").is_err());
+    }
+
+    #[test]
+    fn render_cli_accepts_camel_case_background_alias() {
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "render",
+            "-i",
+            "diagram.mmd",
+            "-o",
+            "out.png",
+            "--mmdc-backgroundColor",
+            "white",
+        ])
+        .unwrap();
+        let Commands::Render { mmdc, .. } = cli.command else {
+            panic!("expected render command");
+        };
+        assert_eq!(mmdc.mmdc_background_color.as_deref(), Some("white"));
+    }
+
+    #[test]
+    fn transform_cli_accepts_mmdc_options_for_auto_detected_mmd() {
+        let cli = Cli::try_parse_from([
+            "blueprinter",
+            "transform",
+            "-i",
+            "diagram.mmd",
+            "-o",
+            "out.png",
+            "--mmdc-theme",
+            "forest",
+        ])
+        .unwrap();
+        let Commands::Transform { input, mmdc, .. } = cli.command else {
+            panic!("expected transform command");
+        };
+        assert!(is_mermaid_input(Path::new(&input)));
+        assert_eq!(mmdc.mmdc_theme.as_deref(), Some("forest"));
+    }
+
+    #[test]
+    fn render_and_transform_accept_stdin_marker() {
+        for sub in ["render", "transform"] {
+            let cli =
+                Cli::try_parse_from(["blueprinter", sub, "-i", "-", "-o", "out.png"]).unwrap();
+            let input = match cli.command {
+                Commands::Render { input, .. } => input,
+                Commands::Transform { input, .. } => input,
+                _ => panic!("expected render/transform command"),
+            };
+            assert_eq!(input, "-");
+        }
     }
 
     #[test]
