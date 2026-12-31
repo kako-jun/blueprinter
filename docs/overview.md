@@ -163,4 +163,4 @@ replaced by image references.
 - **clap** — CLI argument parsing and subcommands
 - **SVG parsing** — roxmltree or similar for SVG DOM manipulation
 - **resvg** — SVG rasterization for PNG/WebP output (default path)
-- **mmdc** — external Mermaid CLI invoked by the `render` subcommand for Mermaid → SVG conversion
+- **mmdc** — external Mermaid CLI invoked by the `render` subcommand for Mermaid → SVG conversion. The bridge is in-memory (#9): source goes to `mmdc` on stdin (`-i -`), SVG comes back on stdout (`-o - -e svg`), no temporary files. `transform` auto-detects `.mmd` / `.mermaid` inputs by extension and uses the same bridge; selected `mmdc` options (theme, backgroundColor, width, height, scale) are forwarded via `--mmdc-*` flags, and a missing `mmdc` produces a friendly error with the install command.

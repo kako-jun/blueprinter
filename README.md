@@ -18,6 +18,17 @@ Or download a prebuilt binary from GitHub Releases once `v0.1.0+` tags are publi
 # Render a Mermaid diagram to PNG (requires mmdc on PATH)
 blueprinter render -i flowchart.mmd -o flowchart.png --theme manga --seed 42
 
+# .mmd / .mermaid input is also auto-detected by `transform` (routed
+# through mmdc first), and selected mmdc options are forwarded with
+# --mmdc-* flags (Mermaid theme / backgroundColor / width / height / scale)
+blueprinter transform -i flowchart.mmd -o flowchart.png --theme manga \
+  --mmdc-theme dark --mmdc-background-color transparent
+
+# Pipe input: `-i -` reads from stdin (Mermaid for `render`, SVG for
+# `transform`), so mmdc output can be piped straight into blueprinter
+mmdc -i flowchart.mmd -o - | blueprinter transform -i - -o flowchart.png --theme sumi
+cat flowchart.mmd | blueprinter render -i - -o flowchart.png --theme blueprint
+
 # Batch-render every supported embedded visual block in a Markdown file
 # (PNG is the default format)
 blueprinter md -i README.md -o ./diagrams --theme manga --width 800
@@ -199,7 +210,7 @@ blueprinter transform -i input.svg -o output.png --theme chalk --seed 42
 - `transform` command: SVG → hand-drawn raster (PNG/WebP) — SVG-output mode is preserved as a debug aid
 - PNG output (default): `--scale`, `--width`, `--height` options
 - WebP output (lossless): same flags as PNG, via `--format webp` or a `.webp` output path
-- `render` command: Mermaid (`.mmd` / `.mermaid`) → mmdc → blueprinter pipeline. Supports the same theme / output-format / jitter / font flags as `transform`. Requires [mermaid-cli](https://github.com/mermaid-js/mermaid-cli): `npm install -g @mermaid-js/mermaid-cli`
+- `render` command: Mermaid (`.mmd` / `.mermaid`) → mmdc → blueprinter pipeline. Supports the same theme / output-format / jitter / font flags as `transform`. Requires [mermaid-cli](https://github.com/mermaid-js/mermaid-cli): `npm install -g @mermaid-js/mermaid-cli`. If `mmdc` is missing, blueprinter exits with a friendly error naming the install command. The bridge is in-memory: Mermaid source is fed to `mmdc` on stdin (`-i -`) and the SVG is read back from stdout (`-o -`) — no temporary files. Selected `mmdc` options are forwarded via `--mmdc-theme` (`-t`), `--mmdc-background-color` / `--mmdc-backgroundColor` (`-b`, default `transparent`), `--mmdc-width` (`-w`), `--mmdc-height` (`-H`), and `--mmdc-scale` (`-s`); the same flags work on `transform` and `md`. `transform` also auto-detects `.mmd` / `.mermaid` inputs by extension and routes them through `mmdc`, and `-i -` reads piped input from stdin for both commands.
 - `md` command: currently extracts every ` ```mermaid ` block from a Markdown file and writes them to an output directory as `<stem>-<n>.<ext>`. This command is intended to grow into the general pipeline for embedded visual blocks such as future `latex-render`.
 - Blueprint theme: complete with stroke/fill styling and background
 - **Sumi theme**: ink wash effect with grayscale colors and a raster spiral bleed pass (aquarelle 0.3 compositor; box blur selectable as fallback)
