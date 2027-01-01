@@ -5,6 +5,10 @@
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-8dd2f8fb&format=image" alt="Welcome" align="middle"></a>
 </p>
 
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/silver.webp" width="160" alt="PRs welcome! (idle-agent-hub)"></a>
+</p>
+
 Hand-drawn style embedded-visual renderer CLI.
 
 blueprinter renders structured diagrams (Mermaid today via the external `mmdc`, draw.io direct input planned) as hand-drawn raster images. The primary outputs are **PNG** and **WebP**; SVG output is kept as a debug-only intermediate so you can inspect the styling pipeline before rasterization. The Markdown pipeline currently batch-renders embedded `mermaid` blocks and is planned to expand into a general embedded-visual compiler, starting with `latex-render` blocks for editorial cards, lists, and tables.
@@ -263,6 +267,26 @@ The repo-level `fonts/` directory is reserved for future built-in bundling; see 
 - The debug-only SVG output does not preserve XML declarations, comments, processing instructions, doctypes, or CDATA boundaries
 - Symbols and definitions under `defs`/`symbol`/`marker` are preserved without jitter
 
+## Documentation
+
+- [Overview](docs/overview.md)
+- [Roadmap](docs/roadmap.md)
+- [Fonts](fonts/README.md)
+- [Changelog](CHANGELOG.md)
+
+## Contributing
+
+Issues and pull requests are welcome. Contributions are under the MIT License.
+
+## Author
+
+kako-jun
+
+- https://llll-ll.com
+- https://github.com/kako-jun
+
 ## License
 
-MIT
+[MIT](LICENSE)
+
+Third-party materials (code, fonts, images, data) remain under their own licenses.
